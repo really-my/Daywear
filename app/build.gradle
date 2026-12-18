@@ -2,7 +2,7 @@ plugins { id 'com.android.application' }
 android {
  namespace 'com.daywear.app'
  compileSdk 35
- defaultConfig { applicationId 'com.daywear.app'; minSdk 26; targetSdk 35; manifestPlaceholders = [appTitle: 'Daywear']; versionCode 6; versionName '1.5' }
+ defaultConfig { applicationId 'com.daywear.app'; minSdk 26; targetSdk 35; manifestPlaceholders = [appTitle: 'Daywear']; versionCode 7; versionName '1.6' }
  // Keep installations signed by an earlier CI runner intact.
  buildTypes {
   debug {

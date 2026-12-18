@@ -119,34 +119,40 @@ public class MainActivity extends Activity {
   private android.util.AtomicFile record(String key){
     return new android.util.AtomicFile(new java.io.File(getFilesDir(),key+".dat"));
   }
+  // Ask for both levels so GPS can be used when network location is unavailable.
   private void beginLocation(){
     if(locating)return;
-    if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
-      requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},LOCATION_PERMISSION);return;
+    if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)!=PackageManager.PERMISSION_GRANTED&&
+       checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)!=PackageManager.PERMISSION_GRANTED){
+      requestPermissions(new String[]{Manifest.permission.ACCESS_COARSE_LOCATION,Manifest.permission.ACCESS_FINE_LOCATION},LOCATION_PERMISSION);
+      return;
     }
     locating=true;manager=(LocationManager)getSystemService(LOCATION_SERVICE);
-    listener=new LocationListener(){
-      @Override public void onLocationChanged(Location location){finishLocation(location,null);}
-      @Override public void onProviderDisabled(String provider){}
-      @Override public void onProviderEnabled(String provider){}
-      @Override public void onStatusChanged(String provider,int status,Bundle extras){}
-    };
     try{
       if(manager==null){finishLocation(null,"위치 서비스를 사용할 수 없습니다.");return;}
+      boolean fine=checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
       boolean network=manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER);
-      boolean gps=manager.isProviderEnabled(LocationManager.GPS_PROVIDER)&&checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED;
+      boolean gps=fine&&manager.isProviderEnabled(LocationManager.GPS_PROVIDER);
       if(!network&&!gps){finishLocation(null,"휴대전화 위치 서비스를 켜 주세요.");return;}
       Location cached=null;
       if(network)cached=manager.getLastKnownLocation(LocationManager.NETWORK_PROVIDER);
-      if(gps){Location gpsCached=manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);if(gpsCached!=null&&(cached==null||gpsCached.getElapsedRealtimeNanos()>cached.getElapsedRealtimeNanos()))cached=gpsCached;}
-      if(cached!=null&&android.os.SystemClock.elapsedRealtimeNanos()-cached.getElapsedRealtimeNanos()<300000000000L){finishLocation(cached,null);return;}
+      if(gps){Location other=manager.getLastKnownLocation(LocationManager.GPS_PROVIDER);if(other!=null&&(cached==null||other.getElapsedRealtimeNanos()>cached.getElapsedRealtimeNanos()))cached=other;}
+      if(cached!=null&&android.os.SystemClock.elapsedRealtimeNanos()-cached.getElapsedRealtimeNanos()<600000000000L){finishLocation(cached,null);return;}
+      listener=new LocationListener(){
+        @Override public void onLocationChanged(Location location){finishLocation(location,null);}
+        @Override public void onProviderDisabled(String provider){}
+        @Override public void onProviderEnabled(String provider){}
+        @Override public void onStatusChanged(String provider,int status,Bundle extras){}
+      };
       if(network)manager.requestLocationUpdates(LocationManager.NETWORK_PROVIDER,0,0,listener,Looper.getMainLooper());
       if(gps)manager.requestLocationUpdates(LocationManager.GPS_PROVIDER,0,0,listener,Looper.getMainLooper());
-      timeout=()->finishLocation(null,"현재 위치를 확인하지 못했습니다.");handler.postDelayed(timeout,20000);
-    }catch(Exception e){finishLocation(null,"현재 위치를 확인하지 못했습니다.");}
+      timeout=()->finishLocation(null,"현재 위치를 확인하지 못했습니다. 창가나 야외에서 다시 시도하세요.");
+      handler.postDelayed(timeout,30000);
+    }catch(SecurityException e){finishLocation(null,"위치 권한을 확인해 주세요.");}
+    catch(Exception e){android.util.Log.w("Daywear","Location failed",e);finishLocation(null,"현재 위치를 확인하지 못했습니다.");}
   }
   private void finishLocation(Location location,String error){
-    locating=false;if(timeout!=null)handler.removeCallbacks(timeout);
+    locating=false;if(timeout!=null){handler.removeCallbacks(timeout);timeout=null;}
     if(manager!=null&&listener!=null){try{manager.removeUpdates(listener);}catch(Exception ignored){}}
     listener=null;
     if(isDestroyed()||isFinishing())return;
@@ -178,7 +184,7 @@ public class MainActivity extends Activity {
   }
   @Override public void onRequestPermissionsResult(int code,String[] permissions,int[] grants){
     super.onRequestPermissionsResult(code,permissions,grants);
-    if(code==LOCATION_PERMISSION){if(grants.length>0&&grants[0]==PackageManager.PERMISSION_GRANTED)beginLocation();else finishLocation(null,"위치 권한이 허용되지 않았습니다.");}
+    if(code==LOCATION_PERMISSION){if(checkSelfPermission(Manifest.permission.ACCESS_COARSE_LOCATION)==PackageManager.PERMISSION_GRANTED||checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION)==PackageManager.PERMISSION_GRANTED)beginLocation();else finishLocation(null,"위치 권한이 허용되지 않았습니다.");}
   }
   @Override protected void onActivityResult(int request,int result,Intent data){
     super.onActivityResult(request,result,data);
@@ -192,7 +198,7 @@ public class MainActivity extends Activity {
     web.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(d){d.close();return true}const b=document.querySelector('nav button.active');if(b&&b.dataset.tab!=='today'){document.querySelector('button[data-tab=today]').click();return true}return false})()",handled->{if(!"true".equals(handled))finish();});
   }
   @Override protected void onStop(){super.onStop();if(locating)finishLocation(null,"위치 확인이 중단되었습니다. 다시 시도하세요.");}
-  @Override protected void onDestroy(){
+  private void cancelLocation(){locating=false;if(timeout!=null){handler.removeCallbacks(timeout);timeout=null;}if(manager!=null&&listener!=null){try{manager.removeUpdates(listener);}catch(Exception ignored){}}listener=null;}\n  @Override protected void onDestroy(){
     if(timeout!=null)handler.removeCallbacks(timeout);
     if(manager!=null&&listener!=null){try{manager.removeUpdates(listener);}catch(Exception ignored){}}
     if(photoCallback!=null)photoCallback.onReceiveValue(null);
