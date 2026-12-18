@@ -50,6 +50,33 @@ public class MainActivity extends Activity {
     WebSettings settings=web.getSettings();settings.setJavaScriptEnabled(true);settings.setDomStorageEnabled(true);
     settings.setAllowFileAccess(true);settings.setAllowContentAccess(true);settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
     web.addJavascriptInterface(new Object(){
+      // Only fixed app-private records and UUID photo names are accepted.
+      @JavascriptInterface public boolean writeRecord(String key,String value){
+        if(!validRecord(key)||value==null||value.length()>16000000)return false;
+        android.util.AtomicFile file=record(key);
+        java.io.FileOutputStream out=null;
+        try{
+          out=file.startWrite();
+          out.write(value.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+          out.getFD().sync();
+          file.finishWrite(out);
+          android.util.Log.d("Daywear","Private record committed");
+          return true;
+        }catch(Exception e){
+          if(out!=null)file.failWrite(out);
+          android.util.Log.w("Daywear","Private write failed: "+e.getClass().getSimpleName());
+          return false;
+        }
+      }
+      @JavascriptInterface public String readRecord(String key){
+        if(!validRecord(key))return "";
+        try{return new String(record(key).readFully(),java.nio.charset.StandardCharsets.UTF_8);}
+        catch(java.io.FileNotFoundException e){return "";}
+        catch(Exception e){android.util.Log.w("Daywear","Private read failed");return "";}
+      }
+      @JavascriptInterface public void removePhoto(String key){
+        if(validRecord(key)&&key.startsWith("photo-"))record(key).delete();
+      }
       @JavascriptInterface public void setTheme(String theme){getSharedPreferences("daywear-widget",0).edit().putString("theme",theme).apply();DaywearWidget.refresh(MainActivity.this);}
       @JavascriptInterface public void updateWidget(String json){try{org.json.JSONObject j=new org.json.JSONObject(json);getSharedPreferences("daywear-widget",0).edit().putString("data",json).putString("theme",j.optString("theme","black")).apply();DaywearWidget.refresh(MainActivity.this);}catch(Exception ignored){}}
       @JavascriptInterface public void requestLocation(){runOnUiThread(()->{if(web.getUrl()!=null&&web.getUrl().startsWith(PAGE))beginLocation();});}
@@ -85,6 +112,12 @@ public class MainActivity extends Activity {
       }
     });
     web.loadUrl(PAGE);
+  }
+  private boolean validRecord(String key){
+    return key!=null&&("wardrobe".equals(key)||key.matches("photo-[a-fA-F0-9-]{36}"));
+  }
+  private android.util.AtomicFile record(String key){
+    return new android.util.AtomicFile(new java.io.File(getFilesDir(),key+".dat"));
   }
   private void beginLocation(){
     if(locating)return;
