@@ -66,7 +66,12 @@ public class MainActivity extends Activity {
       @Override public boolean onShowFileChooser(WebView v,ValueCallback<Uri[]> callback,FileChooserParams params){
         if(photoCallback!=null)photoCallback.onReceiveValue(null);photoCallback=callback;
         Intent intent=new Intent(Intent.ACTION_OPEN_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType("image/*");
-        intent.putExtra(Intent.EXTRA_MIME_TYPES,new String[]{"image/jpeg","image/png","image/webp"});
+        // Prefer the system photo picker. Older devices use the document picker.
+        if(Build.VERSION.SDK_INT>=33){
+          Intent picker=new Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*");
+          try{startActivityForResult(picker,PHOTO_PICKER);return true;}
+          catch(ActivityNotFoundException ignored){android.util.Log.d("Daywear","Using document picker");}
+        }
         try{startActivityForResult(intent,PHOTO_PICKER);}catch(ActivityNotFoundException e){photoCallback.onReceiveValue(null);photoCallback=null;}return true;
       }
     });
