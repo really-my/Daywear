@@ -198,7 +198,8 @@ public class MainActivity extends Activity {
     web.evaluateJavascript("(()=>{const d=document.querySelector('dialog[open]');if(d){d.close();return true}const b=document.querySelector('nav button.active');if(b&&b.dataset.tab!=='today'){document.querySelector('button[data-tab=today]').click();return true}return false})()",handled->{if(!"true".equals(handled))finish();});
   }
   @Override protected void onStop(){super.onStop();if(locating)finishLocation(null,"위치 확인이 중단되었습니다. 다시 시도하세요.");}
-  private void cancelLocation(){locating=false;if(timeout!=null){handler.removeCallbacks(timeout);timeout=null;}if(manager!=null&&listener!=null){try{manager.removeUpdates(listener);}catch(Exception ignored){}}listener=null;}\n  @Override protected void onDestroy(){
+  private void cancelLocation(){locating=false;if(timeout!=null){handler.removeCallbacks(timeout);timeout=null;}if(manager!=null&&listener!=null){try{manager.removeUpdates(listener);}catch(Exception ignored){}}listener=null;}
+  @Override protected void onDestroy(){
     if(timeout!=null)handler.removeCallbacks(timeout);
     if(manager!=null&&listener!=null){try{manager.removeUpdates(listener);}catch(Exception ignored){}}
     if(photoCallback!=null)photoCallback.onReceiveValue(null);
